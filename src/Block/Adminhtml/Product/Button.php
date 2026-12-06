@@ -1,39 +1,39 @@
-<?php /** @noinspection PhpDeprecationInspection */
+<?php
 
 declare(strict_types=1);
 
-namespace Infrangible\PageCacheClean\Block\Adminhtml\Product;
-
-use Magento\Catalog\Block\Adminhtml\Product\Edit\Button\Generic;
-use Magento\Catalog\Model\Product;
-
 /**
  * @author      Andreas Knollmann
- * @copyright   Copyright (c) 2014-2024 Softwareentwicklung Andreas Knollmann
+ * @copyright   Copyright (c) 2014-2026 Softwareentwicklung Andreas Knollmann
  * @license     http://www.opensource.org/licenses/mit-license.php MIT
  */
-class Button
-    extends Generic
+
+namespace Infrangible\PageCacheClean\Block\Adminhtml\Product;
+
+/**
+ * The button "Clean Page Cache" in the product form.
+ */
+class Button extends \Infrangible\PageCacheClean\Block\Adminhtml\Button
 {
-    public function getButtonData(): ?array
+    /**
+     * Returns the path of the action that cleans the cache of the product.
+     *
+     * @return string
+     */
+    protected function getRoutePath(): string
     {
-        /** @var Product $product */
-        $product = $this->registry->registry('product');
+        return 'infrangible_page_cache_clean/clean/product';
+    }
 
-        if (!$product || !$product->getId()) {
-            return null;
-        }
-
-        return [
-            'name'  => 'page_cache_clean',
-            'label' => __('Clean Page Cache'),
-            'class' => 'action-secondary',
-            'url'   => sprintf(
-                'infrangible_page_cache_clean/clean/product/id/%d/set/%d/store/%d',
-                $product->getId(),
-                $product->getAttributeSetId(),
-                $product->getStoreId()
-            )
-        ];
+    /**
+     * Returns the product, its attribute set and the store of the form.
+     *
+     * @param int $entityId
+     *
+     * @return array<string, int>
+     */
+    protected function getUrlParams(int $entityId): array
+    {
+        return ['id' => $entityId, 'set' => $this->getParam('set'), 'store' => $this->getParam('store')];
     }
 }

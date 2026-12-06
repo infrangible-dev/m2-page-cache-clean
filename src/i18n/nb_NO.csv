@@ -1,0 +1,3 @@
+"Clean Page Cache", "Tøm sidebuffer"
+"The page cache could not be cleaned: %1", "Sidebufferen kunne ikke tømmes: %1"
+"The page cache was successfully cleaned", "Sidebufferen ble tømt"

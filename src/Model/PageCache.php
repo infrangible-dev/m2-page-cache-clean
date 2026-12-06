@@ -2,17 +2,23 @@
 
 declare(strict_types=1);
 
+/**
+ * @author      Andreas Knollmann
+ * @copyright   Copyright (c) 2014-2026 Softwareentwicklung Andreas Knollmann
+ * @license     http://www.opensource.org/licenses/mit-license.php MIT
+ */
+
 namespace Infrangible\PageCacheClean\Model;
 
 use FeWeDev\Base\Variables;
 use Infrangible\Core\Helper\Stores;
-use Magento\Framework\Event\Manager;
+use InvalidArgumentException;
+use Magento\Framework\Event\ManagerInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * @author      Andreas Knollmann
- * @copyright   Copyright (c) 2014-2024 Softwareentwicklung Andreas Knollmann
- * @license     http://www.opensource.org/licenses/mit-license.php MIT
+ * Collects products and categories whose cached pages have to be cleaned, for example during an import, and cleans
+ * them at once. Other modules can react to the event "page_cache_clean", which is dispatched per entity type and store.
  */
 class PageCache
 {
@@ -28,64 +34,52 @@ class PageCache
     /** @var string */
     public const EVENT_TEST = 'test';
 
-    /** @var LoggerInterface */
-    protected $logger;
-
-    /** @var Manager */
-    protected $eventManager;
-
-    /** @var Variables */
-    protected $variables;
-
-    /** @var Stores */
-    protected $storeHelper;
-
     /** @var bool */
-    private $test = false;
+    private bool $test = false;
 
-    /** @var array */
-    private $cacheEvents = [];
+    /** @var array<string, array<int, list<int>>> entity IDs by entity type and store ID */
+    private array $cacheEvents = [];
 
     /**
-     * @param Variables       $variables
-     * @param Stores          $storeHelper
-     * @param LoggerInterface $logger
-     * @param Manager         $eventManager
+     * @param Variables $variables
+     * @param Stores $storeHelper
+     * @param LoggerInterface $logging
+     * @param ManagerInterface $eventManager
      */
     public function __construct(
-        Variables $variables,
-        Stores $storeHelper,
-        LoggerInterface $logger,
-        Manager $eventManager
+        protected Variables $variables,
+        protected Stores $storeHelper,
+        protected LoggerInterface $logging,
+        protected ManagerInterface $eventManager
     ) {
-        $this->logger = $logger;
-        $this->eventManager = $eventManager;
-        $this->variables = $variables;
-        $this->storeHelper = $storeHelper;
     }
 
     /**
-     * @return  bool
+     * Checks whether the cache is only reported, not cleaned.
+     *
+     * @return bool
      */
-
     public function isTest(): bool
     {
-        return $this->test === true;
+        return $this->test;
     }
 
     /**
+     * Sets whether the cache is only reported, not cleaned.
+     *
      * @param bool $test
      *
-     * @return  void
+     * @return void
      */
-
-    public function setTest(bool $test = true)
+    public function setTest(bool $test = true): void
     {
         $this->test = $test;
     }
 
     /**
-     * @return array
+     * Returns the collected entity IDs by entity type and store ID.
+     *
+     * @return array<string, array<int, list<int>>>
      */
     public function getCacheEvents(): array
     {
@@ -93,87 +87,73 @@ class PageCache
     }
 
     /**
-     * @param string $entityType
-     * @param int    $entityId
-     * @param int    $storeId
+     * Collects an entity whose cached pages have to be cleaned, in all stores for the store ID 0.
      *
-     * @throws \Exception
+     * @param string $entityType "catalog_product" or "catalog_category"
+     * @param int $entityId
+     * @param int $storeId
+     *
+     * @return void
+     * @throws InvalidArgumentException
      */
-    public function addCacheEvent(string $entityType, int $entityId, int $storeId)
+    public function addCacheEvent(string $entityType, int $entityId, int $storeId): void
     {
-        if ($this->variables->isEmpty($entityType)) {
-            throw new \Exception('Trying to add cache event without any entity type');
+        if ($entityType === '') {
+            throw new InvalidArgumentException('Trying to add cache event without any entity type');
         }
 
-        if ($storeId == 0) {
+        if ($storeId === 0) {
             foreach ($this->storeHelper->getStores() as $store) {
-                $storeId = $store->getId();
-                if (is_string($storeId)) {
-                    $storeId = intval($storeId);
-                }
-                $this->addCacheEvent($entityType, $entityId, $storeId);
+                $this->addCacheEvent($entityType, $entityId, $this->variables->intValue($store->getId()));
             }
 
             return;
         }
 
-        if (!array_key_exists($entityType, $this->cacheEvents)) {
-            $this->cacheEvents[$entityType] = [];
-        }
-
-        if (!array_key_exists($storeId, $this->cacheEvents[$entityType])) {
-            $this->cacheEvents[$entityType][$storeId] = [];
-        }
-
-        if (!in_array($entityId, $this->cacheEvents[$entityType][$storeId])) {
-            $this->cacheEvents[$entityType][$storeId][] = $entityId;
-
-            $this->logger->debug(
-                sprintf(
-                    'Entity of type: %s with id: %d in store with id: %d requires page cache change',
-                    $entityType,
-                    $entityId,
-                    $storeId
-                )
-            );
-        }
-    }
-
-    /**
-     * Process all cache events.
-     */
-    public function clean()
-    {
-        foreach ($this->cacheEvents as $entityType => $entityTypeData) {
-            $this->cleanEntityType($entityType);
-        }
-    }
-
-    /**
-     * @param string $entityType
-     */
-    protected function cleanEntityType(string $entityType)
-    {
-        if (!array_key_exists($entityType, $this->cacheEvents)) {
+        if (in_array($entityId, $this->cacheEvents[$entityType][$storeId] ?? [], true)) {
             return;
         }
 
-        foreach ($this->cacheEvents[$entityType] as $storeId => $entityIds) {
-            $this->logger->debug(
-                sprintf(
-                    'Processing cache cleaning for entity type: %s, store with id: %d and %d entity(ies)',
-                    $entityType,
-                    $storeId,
-                    count($entityIds)
-                )
-            );
+        $this->cacheEvents[$entityType][$storeId][] = $entityId;
 
-            $this->eventManager->dispatch('page_cache_clean', [
-                static::EVENT_ENTITY_TYPE => $entityType,
-                static::EVENT_STORE_ID    => $storeId,
-                static::EVENT_ENTITY_IDS  => $entityIds,
-                static::EVENT_TEST        => $this->isTest()
-            ]);
+        $this->logging->debug(
+            sprintf(
+                'Entity of type: %s with id: %d in store with id: %d requires page cache change',
+                $entityType,
+                $entityId,
+                $storeId
+            )
+        );
+    }
+
+    /**
+     * Cleans the cached pages of all collected entities.
+     *
+     * @return void
+     */
+    public function clean(): void
+    {
+        foreach ($this->cacheEvents as $entityType => $storeEntityIds) {
+            foreach ($storeEntityIds as $storeId => $entityIds) {
+                $this->logging->debug(
+                    sprintf(
+                        'Processing cache cleaning for entity type: %s, store with id: %d and %d entity(ies)',
+                        $entityType,
+                        $storeId,
+                        count($entityIds)
+                    )
+                );
+
+                $this->eventManager->dispatch(
+                    'page_cache_clean',
+                    [
+                        static::EVENT_ENTITY_TYPE => $entityType,
+                        static::EVENT_STORE_ID    => $storeId,
+                        static::EVENT_ENTITY_IDS  => $entityIds,
+                        static::EVENT_TEST        => $this->isTest()
+                    ]
+                );
+            }
         }
     }
 }

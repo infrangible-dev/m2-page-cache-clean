@@ -2,6 +2,12 @@
 
 declare(strict_types=1);
 
+/**
+ * @author      Andreas Knollmann
+ * @copyright   Copyright (c) 2014-2026 Softwareentwicklung Andreas Knollmann
+ * @license     http://www.opensource.org/licenses/mit-license.php MIT
+ */
+
 namespace Infrangible\PageCacheClean\Observer;
 
 use Exception;
@@ -12,46 +18,42 @@ use Magento\Framework\Event\Observer;
 use Magento\Framework\Event\ObserverInterface;
 
 /**
- * @author      Andreas Knollmann
- * @copyright   Copyright (c) 2014-2024 Softwareentwicklung Andreas Knollmann
- * @license     http://www.opensource.org/licenses/mit-license.php MIT
+ * Cleans the cached pages of the entities of the event "page_cache_clean".
  */
-class PageCacheClean
-    implements ObserverInterface
+class PageCacheClean implements ObserverInterface
 {
-    /** @var Variables */
-    protected $variables;
-
-    /** @var Data */
-    protected $pageCacheCleanHelper;
-
     /**
      * @param Variables $variables
-     * @param Data      $pageCacheCleanHelper
+     * @param Data $pageCacheCleanHelper
      */
-    public function __construct(Variables $variables, Data $pageCacheCleanHelper)
+    public function __construct(protected Variables $variables, protected Data $pageCacheCleanHelper)
     {
-        $this->variables = $variables;
-        $this->pageCacheCleanHelper = $pageCacheCleanHelper;
     }
 
     /**
+     * Cleans the cached pages of the entities of the event.
+     *
      * @param Observer $observer
      *
      * @return void
      * @throws Exception
      */
-    public function execute(Observer $observer)
+    public function execute(Observer $observer): void
     {
         $event = $observer->getEvent();
 
         $entityType = $event->getData(PageCache::EVENT_ENTITY_TYPE);
         $entityIds = $event->getData(PageCache::EVENT_ENTITY_IDS);
-        $storeId = intval($event->getData(PageCache::EVENT_STORE_ID));
-        $isTest = boolval($event->getData(PageCache::EVENT_TEST));
 
-        if (!$this->variables->isEmpty($entityType) && !$this->variables->isEmpty($entityIds)) {
-            $this->pageCacheCleanHelper->cleanPageCache($entityType, $entityIds, $storeId, $isTest);
+        if (! is_string($entityType) || $entityType === '' || ! is_array($entityIds) || count($entityIds) === 0) {
+            return;
         }
+
+        $this->pageCacheCleanHelper->cleanPageCache(
+            $entityType,
+            $entityIds,
+            $this->variables->intValue($event->getData(PageCache::EVENT_STORE_ID)),
+            (bool)$event->getData(PageCache::EVENT_TEST)
+        );
     }
 }

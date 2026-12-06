@@ -2,58 +2,54 @@
 
 declare(strict_types=1);
 
-namespace Infrangible\PageCacheClean\Controller\Adminhtml\Clean;
-
-use Infrangible\PageCacheClean\Helper\Data;
-use Magento\Backend\App\Action\Context;
-use Magento\Catalog\Controller\Adminhtml\Product\Builder;
-use Magento\Framework\Exception\LocalizedException;
-
 /**
  * @author      Andreas Knollmann
- * @copyright   Copyright (c) 2014-2024 Softwareentwicklung Andreas Knollmann
+ * @copyright   Copyright (c) 2014-2026 Softwareentwicklung Andreas Knollmann
  * @license     http://www.opensource.org/licenses/mit-license.php MIT
  */
-class Product
-    extends \Magento\Catalog\Controller\Adminhtml\Product
+
+namespace Infrangible\PageCacheClean\Controller\Adminhtml\Clean;
+
+use Infrangible\PageCacheClean\Controller\Adminhtml\Clean;
+
+/**
+ * Cleans the cached pages of a product.
+ */
+class Product extends Clean
 {
-    /** @var Data */
-    protected $pageCacheCleanHelper;
+    /** @var string */
+    public const ADMIN_RESOURCE = 'Magento_Catalog::products';
 
-    public function __construct(Context $context, Builder $productBuilder, Data $pageCacheCleanHelper)
+    /**
+     * Returns the entity type of products.
+     *
+     * @return string
+     */
+    protected function getEntityType(): string
     {
-        parent::__construct($context, $productBuilder);
-
-        $this->pageCacheCleanHelper = $pageCacheCleanHelper;
+        return \Magento\Catalog\Model\Product::ENTITY;
     }
 
     /**
-     * @throws LocalizedException
+     * Returns the path of the product form.
+     *
+     * @return string
      */
-    public function execute()
+    protected function getEditPath(): string
     {
-        $productId = intval($this->getRequest()->getParam('id'));
-        $productAttributeSetId = $this->getRequest()->getParam('set');
-        $storeId = intval($this->getRequest()->getParam('store'));
+        return 'catalog/product/edit';
+    }
 
-        $this->pageCacheCleanHelper->cleanPageCache(\Magento\Catalog\Model\Product::ENTITY, [$productId], $storeId);
-
-        $this->messageManager->addSuccessMessage(__('The page cache was successfully cleaned'));
-
-        $resultRedirect = $this->resultRedirectFactory->create();
-
-        $urlParameters = ['id' => $productId];
-
-        if ($productAttributeSetId > 0) {
-            $urlParameters['set'] = $productAttributeSetId;
-        }
-
-        if ($storeId > 0) {
-            $urlParameters['store'] = $storeId;
-        }
-
-        $resultRedirect->setPath('catalog/product/edit', $urlParameters);
-
-        return $resultRedirect;
+    /**
+     * Returns the product, its attribute set and the store of the form.
+     *
+     * @param int $entityId
+     * @param int $storeId
+     *
+     * @return array<string, int>
+     */
+    protected function getEditParams(int $entityId, int $storeId): array
+    {
+        return ['id' => $entityId, 'set' => $this->getParam('set'), 'store' => $storeId];
     }
 }

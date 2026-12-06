@@ -1,38 +1,39 @@
-<?php /** @noinspection PhpDeprecationInspection */
+<?php
 
 declare(strict_types=1);
 
-namespace Infrangible\PageCacheClean\Block\Adminhtml\Category;
-
-use Magento\Catalog\Block\Adminhtml\Product\Edit\Button\Generic;
-use Magento\Catalog\Model\Category;
-
 /**
  * @author      Andreas Knollmann
- * @copyright   Copyright (c) 2014-2024 Softwareentwicklung Andreas Knollmann
+ * @copyright   Copyright (c) 2014-2026 Softwareentwicklung Andreas Knollmann
  * @license     http://www.opensource.org/licenses/mit-license.php MIT
  */
-class Button
-    extends Generic
+
+namespace Infrangible\PageCacheClean\Block\Adminhtml\Category;
+
+/**
+ * The button "Clean Page Cache" in the category form.
+ */
+class Button extends \Infrangible\PageCacheClean\Block\Adminhtml\Button
 {
-    public function getButtonData(): ?array
+    /**
+     * Returns the path of the action that cleans the cache of the category.
+     *
+     * @return string
+     */
+    protected function getRoutePath(): string
     {
-        /** @var Category $category */
-        $category = $this->registry->registry('category');
+        return 'infrangible_page_cache_clean/clean/category';
+    }
 
-        if (!$category || !$category->getId()) {
-            return null;
-        }
-
-        return [
-            'name'  => 'page_cache_clean',
-            'label' => __('Clean Page Cache'),
-            'class' => 'action-secondary',
-            'url'   => sprintf(
-                'infrangible_page_cache_clean/clean/category/id/%d/store/%d',
-                $category->getId(),
-                $category->getStoreId()
-            )
-        ];
+    /**
+     * Returns the category and the store of the form.
+     *
+     * @param int $entityId
+     *
+     * @return array<string, int>
+     */
+    protected function getUrlParams(int $entityId): array
+    {
+        return ['id' => $entityId, 'store' => $this->getParam('store')];
     }
 }
